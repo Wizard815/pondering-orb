@@ -81,6 +81,7 @@ main{max-width:var(--page-w,none);margin:0 auto;padding-block:20px 56px;padding-
 .btn:hover{border-color:var(--gold);color:var(--gold)}
 .btn.primary{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:500}
 .btn.primary:hover{color:var(--bg);filter:brightness(1.08)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
 .btn.link{border:0;padding:0;color:var(--arcane);text-decoration:underline;background:none}
 .btn:disabled{opacity:.5;cursor:default}
 .star{border:0;background:none;padding:0 2px;font-size:1.05rem;line-height:1;color:var(--line-hi)}

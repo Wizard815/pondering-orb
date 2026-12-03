@@ -95,11 +95,24 @@ function Suggested() {
   return <ul className="list">{data.map(x => <li key={x.conn}><div className="grow"><b>{x.label}</b> <span className="hint">from {x.container}{x.running ? "" : " (stopped)"}</span><div className="mono small">{x.url}</div></div><button className="btn" onClick={() => use(x)}>Use</button></li>)}</ul>;
 }
 
+/** The "Model calls" switch: off stops every model call Orb makes (Golem, the brief, market research, handwriting), not Orb. */
+function ModelCalls() {
+  const ui = useUi(), [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { get("/api/model-calls").then(r => setOn(r.on)).catch(() => {}); }, []);
+  if (on === null) return null;
+  return <div className="setting">
+    <div><div id="mc-label">Model calls</div><div className="hint" role="status" aria-live="polite">{on ? "On: Orb may call models." : "Off: nothing goes to a model. Golem, the brief, market research and handwriting wait until you turn it back on."} Stays as set after a restart.</div></div>
+    <button className={on ? "btn" : "btn danger"} role="switch" aria-checked={on} aria-labelledby="mc-label" style={{ minHeight: 44, minWidth: 72 }}
+      onClick={async () => { try { const r = await api("PUT", "/api/model-calls", { on: !on }); setOn(r.on); ui.status(r.on ? "Model calls are on." : "Model calls are off."); } catch (x) { ui.error(x); } }}>{on ? "On" : "Off"}</button>
+  </div>;
+}
+
 function GolemSettings() {
   const ui = useUi(), s = useSettings(), [eff, setEff] = useState<any>(null), [test, setTest] = useState("");
   useEffect(() => { get("/api/config").then(c => setEff(c.golem)).catch(() => {}); }, [JSON.stringify(s.golem)]);
   const g = { ...(eff || {}), ...(s.golem || {}) };
   return <>
+    <ModelCalls />
     <div className="setting"><div><div>Chat text size</div></div><select value={s.golemFont || "m"} onChange={e => saveSettings({ golemFont: e.target.value })}>{[["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Extra large"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <form className="editor" key={JSON.stringify(g)} onSubmit={async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.currentTarget).entries()) as any;
         try { await saveSettings({ golem: { baseUrl: v.baseUrl.trim(), model: v.model.trim(), keyEnv: v.keyEnv.trim(), canWrite: !!v.canWrite } }); ui.status("Golem settings saved."); } catch (x) { ui.error(x); } }}>

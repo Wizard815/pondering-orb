@@ -1,6 +1,18 @@
 import { call, trimSlash } from "./http.js";
 import { HttpError } from "../records.js";
 
+/** The "Model calls" switch (Settings → Golem). Off stops every model call Orb
+ *  makes (Golem, the brief, market research, handwriting) before anything
+ *  leaves Orb, whatever endpoint is set (Argos, OpenRouter, the Claude API).
+ *  The rest of Orb keeps working. Saved in settings/modelCalls; one Orb runs
+ *  per process, so the switch is the process's. */
+let modelsOff = false;
+export const modelCallsOn = () => !modelsOff;
+export function setModelCallsOn(on: boolean) { modelsOff = !on; }
+export function needModelCalls() {
+  if (modelsOff) throw new HttpError(503, "Model calls are switched off in Orb (Settings → Golem → Model calls).");
+}
+
 export type Msg = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: any[]; tool_call_id?: string };
 export type Tool = { name: string; description: string; parameters: Record<string, unknown>; run: (args: any, who: string) => Promise<unknown> | unknown; write?: boolean;
   /** Its result holds text from outside (bank payees, web pages): after one runs, write tools wait for the person's say-so. */
@@ -35,12 +47,14 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, no) =
  *  /v1 server, OpenRouter, and the Claude API's OpenAI-compatible endpoint.
  *  Runs the tool loop here, so tools act with Orb's own rules. */
 export async function chat(opts: { baseUrl: string; model: string; key?: string; messages: Msg[]; tools: Tool[]; who: string; maxRounds?: number }) {
+  needModelCalls();
   const base = trimSlash(opts.baseUrl);
   if (!base) throw new HttpError(503, "Golem has no model endpoint. Set one in Settings → Golem.");
   const msgs = [...opts.messages], did: string[] = [], st = { tainted: false }, notes: string[] = [];
   const noted = () => notes.join("\n").slice(0, MAX_NOTES);
   const tools = opts.tools.map(t => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
   for (let round = 0; round < (opts.maxRounds ?? 6); round++) {
+    needModelCalls();
     const send = () => call(`${base}/chat/completions`, {
       method: "POST", timeoutMs: 180000,
       headers: { "Content-Type": "application/json", ...(opts.key ? { Authorization: `Bearer ${opts.key}` } : {}) },
@@ -72,12 +86,14 @@ export async function chat(opts: { baseUrl: string; model: string; key?: string;
  *  in between; onEvent gets {type:"text", delta} and {type:"tool", name}.
  *  Servers that ignore stream:true and answer with plain JSON still work. */
 export async function chatStream(opts: Parameters<typeof chat>[0] & { onEvent: (e: { type: "text"; delta: string } | { type: "tool"; name: string }) => void; signal?: AbortSignal }) {
+  needModelCalls();
   const base = trimSlash(opts.baseUrl);
   if (!base) throw new HttpError(503, "Golem has no model endpoint. Set one in Settings → Golem.");
   const msgs = [...opts.messages], did: string[] = [], st = { tainted: false }, notes: string[] = []; let full = "";
   const noted = () => notes.join("\n").slice(0, MAX_NOTES);
   const tools = opts.tools.map(t => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
   for (let round = 0; round < (opts.maxRounds ?? 6); round++) {
+    needModelCalls();
     let res!: Response;
     for (let attempt = 0; ; attempt++) {
       try {

@@ -97,3 +97,29 @@ test("TestGolem_ReadOnlyHasNoWriteToolsAndStudioIsDecidedInStudio", async () => 
     llm2.close();
   } finally { hermes.close(); llm.close(); delete process.env.HU; delete process.env.HP; }
 });
+
+test("TestGolem_ModelCallsSwitchStopsEveryModelCallAndIsSaved", async () => {
+  let n = 0;
+  const llm = await serve((_req, _b, res) => { n++; J(res, { choices: [{ message: { role: "assistant", content: "Here." } }] }); });
+  const { mkdtempSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
+  const dataFile = join(mkdtempSync(join(tmpdir(), "orb-")), "orb.db");
+  try {
+    const { app } = await buildApp({ config: golem(llm.url), dataFile, password: "pw", tokens: "hermes:tok123" });
+    const login = await app.inject({ method: "POST", url: "/api/login", payload: { password: "pw" } });
+    const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+    assert.equal((await app.inject({ method: "PUT", url: "/api/model-calls", headers: { authorization: "Bearer tok123" }, payload: { on: false } })).statusCode, 403, "an agent can't switch it");
+    const off = await app.inject({ method: "PUT", url: "/api/model-calls", headers, payload: { on: false } });
+    assert.equal(off.json().on, false, off.body);
+    const r = await app.inject({ method: "POST", url: "/api/golem", headers, payload: { messages: [{ role: "user", content: "hi" }] } });
+    assert.equal(r.statusCode, 503); assert.match(r.json().error, /switched off/);
+    assert.equal(n, 0, "nothing reached the model");
+    assert.equal((await app.inject({ url: "/api/c/projects", headers })).statusCode, 200, "the rest of Orb works");
+    await app.close();
+    // A restart on the same data keeps it off.
+    const again = await buildApp({ config: golem(llm.url), dataFile });
+    assert.equal((await again.app.inject({ url: "/api/model-calls" })).json().on, false);
+    assert.equal((await again.app.inject({ method: "PUT", url: "/api/model-calls", payload: { on: true } })).json().on, true);
+    assert.equal((await ask(again.app, [{ role: "user", content: "hi" }])).text, "Here.");
+    await again.app.close();
+  } finally { llm.close(); }
+});

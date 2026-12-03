@@ -14,7 +14,7 @@ import { uptime } from "./integrations/uptime.js";
 import { syncKuma, sitesFrom, appSites, serverSites, WEBSITES, APPS, SERVER } from "./integrations/kumasync.js";
 import { Scripts, type ScriptSetting } from "./scripts.js";
 import { hostStats, containers } from "./integrations/system.js";
-import { chat, chatStream, Msg, Tool } from "./integrations/llm.js";
+import { chat, chatStream, Msg, Tool, modelCallsOn, setModelCallsOn } from "./integrations/llm.js";
 import { widgetsFrom, widgetData } from "./integrations/widgets.js";
 import { immichThumb } from "./integrations/immich.js";
 import { companion, companionByName, omiDays, omiConversations, omiSearchMemories, isOmiTask } from "./integrations/companions.js";
@@ -84,6 +84,9 @@ export async function buildApp(o: AppOptions = {}) {
     return out;
   };
   const records = new Records(store, cfg);
+  // The "Model calls" switch, saved across restarts; ORB_MODEL_CALLS=off starts with it off (and saves that).
+  if (/^off$/i.test(process.env.ORB_MODEL_CALLS || "")) store.set("settings", "modelCalls", { on: false });
+  setModelCallsOn((store.get("settings", "modelCalls") as any)?.on !== false);
   const outbox = new Outbox(store, () => records.emit("outbox")); // browsers refresh the "waiting to sync" pill
   const auth = new Auth(store, o.password ?? process.env.ORB_PASSWORD ?? "", o.tokens ?? process.env.ORB_API_TOKENS ?? "");
   const notifier = new Notifier(cfg, store, (msg, extra) => app.log.warn(extra, msg), () => auth.devices.count);
@@ -504,6 +507,16 @@ export async function buildApp(o: AppOptions = {}) {
   app.post("/api/golem", { preHandler: guard }, async (req: any) => {
     const g = cfg().golem;
     return chat({ baseUrl: g.baseUrl, model: g.model, key: secret(g.keyEnv), messages: golemMessages(req.body), tools: await golemTools(), who: who(req) });
+  });
+  // The "Model calls" switch (Settings → Golem): off stops every model call, not Orb.
+  app.get("/api/model-calls", { preHandler: guard }, async () => ({ on: modelCallsOn() }));
+  app.put("/api/model-calls", { preHandler: guard }, async (req: any) => {
+    if (who(req) !== "you") throw new HttpError(403, "Only a signed-in person can switch model calls.");
+    const on = req.body?.on;
+    if (typeof on !== "boolean") throw new HttpError(400, 'Send {"on": true} or {"on": false}.');
+    store.set("settings", "modelCalls", { on }); setModelCallsOn(on);
+    try { records.create("logs", { text: `Model calls switched ${on ? "on" : "off"}`, by: "you" }); } catch { /* the switch itself is saved */ }
+    return { on };
   });
   // Golem's memory, for Settings → Golem: only you can see or change it.
   app.get("/api/golem/memory", { preHandler: guard }, async (req: any) => { if ((req as any).who !== "you") throw new HttpError(403, "Only you can see Golem's memory."); return memos(); });

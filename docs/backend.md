@@ -484,6 +484,14 @@ Settings picks the brain:
   or the Claude API (`https://api.anthropic.com/v1`, Messages API), with a
   model name and the env var that holds the key.
 
+**Model calls switch** (top of Settings → Golem): off stops every model call
+Orb makes (Golem, the morning brief, market research and picks, handwriting)
+before anything leaves Orb, whichever endpoint is set. That matters for
+OpenRouter and the Claude API, which Argos never sees. The rest of Orb keeps
+working, and the switch is saved, so it stays off after a restart.
+`GET /api/model-calls`, `PUT` with `{"on": false}` (signed-in person only; agent
+tokens can't flip it). `ORB_MODEL_CALLS=off` starts Orb with it off.
+
 The server runs the tool loop with the same tools as the MCP list below,
 plus read-only `wiki_search` and `wiki_read` (over the vault's REST API, not
 its MCP endpoint), and the market tools `stock_quote`, `news_search` and

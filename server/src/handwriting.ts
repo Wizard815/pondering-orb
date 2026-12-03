@@ -7,6 +7,7 @@ import { HttpError } from "./records.js";
 import type { OrbConfig } from "./config.js";
 import { secret, okEnvName } from "./config.js";
 import { call, trimSlash } from "./integrations/http.js";
+import { needModelCalls } from "./integrations/llm.js";
 import { isDay } from "./dates.js";
 
 /** Handwritten notes: a page from the BOOX (exported as an image; the
@@ -49,6 +50,7 @@ export function handwritingApi(app: FastifyInstance, deps: { records: Records; c
   const samples = async (): Promise<Sample[]> => (await readFile(manifest, "utf8").catch(() => "")).split("\n").filter(Boolean).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
 
   async function read(img: Buffer, type: string) {
+    needModelCalls();
     const o = ocrSettings(records, cfg), base = trimSlash(o.baseUrl);
     if (!base) throw new HttpError(503, "Set a vision model in Settings → Journal (or Golem's endpoint).");
     const hints = hintWords(await samples());
