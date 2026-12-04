@@ -56,7 +56,6 @@ services:
       ARGOS_URL: ${ARGOS_URL:-}                      # Golem's local model (OpenAI-compatible /v1)
       WIKI_URL: ${WIKI_URL:-}                        # LLMWIKI's Obsidian Local REST API
       ORB_PROC: /host/proc
-      DOCKER_HOST: tcp://docker-proxy:2375
       # Logins and keys (the names are what orb.yaml and Settings point at):
       UNRAID_TOKEN: ${UNRAID_TOKEN:-}
       NPM_EMAIL: ${NPM_EMAIL:-}
@@ -89,24 +88,11 @@ services:
       - ${LLMWIKI_VAULT:-./vault}:/vault:ro          # the Wiki tab reads the vault; writes go through the REST API
       # Plain nginx or SWAG instead of Nginx Proxy Manager? Mount its configs read only and set NGINX_CONF_DIR=/nginx:
       # - /mnt/user/appdata/swag/nginx:/nginx:ro
-    networks: [orb, dockerapi]
-    # To reach apps by container name, join their networks too, e.g.
-    #   networks: [orb, dockerapi, ai_net, proxynat]
-    # and declare them under networks: below as external.
-    depends_on: [docker-proxy]
-
-  docker-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0      # read only: containers and info, no writes
-    container_name: orb-docker-proxy
-    restart: unless-stopped
-    environment:
-      CONTAINERS: 1
-      INFO: 1
-      POST: 0
-      DISABLE_IPV6: 1                                # it exits on hosts with IPv6 off (common on Unraid) otherwise
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [dockerapi]                            # only Orb can reach it
+      # Containers for the System and Links tabs. Only the read-only Docker gate
+      # inside this container opens the socket (list, inspect, stats); Orb itself
+      # runs as node and can't. Leave this line out to skip Docker.
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [ai_net]                               # the shared homelab network: Argos, FAITH, the wiki...
 
   uptime-kuma:
     image: louislam/uptime-kuma:1
@@ -119,7 +105,7 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - ./uptime-kuma:/app/data
-    networks: [orb]
+    networks: [ai_net]
 
   btop:
     build: ./docker/btop
@@ -136,11 +122,5 @@ services:
       - "7681:7681"                                  # "<LAN-IP>:7681:7681" keeps it off other interfaces
 
 networks:
-  orb: {}
-  dockerapi:
-    internal: true
-  # Networks your other apps live on, if Orb should reach them by name:
-  # ai_net:
-  #   external: true
-  # proxynat:
-  #   external: true
+  ai_net:
+    external: true      # docker network create ai_net, once

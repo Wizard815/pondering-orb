@@ -23,9 +23,11 @@ COPY web/package.json web/
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
+COPY docker/entrypoint.sh /entrypoint.sh
 RUN mkdir -p /data /config && chown -R node:node /data /config
-USER node
+# Starts as root only to run the Docker gate (server/src/dockergate.ts); Orb
+# itself runs as node. Without the socket mounted it just runs Orb as node.
 VOLUME ["/data", "/config"]
 EXPOSE 8095
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8095)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "server/dist/index.js"]
+ENTRYPOINT ["/entrypoint.sh"]

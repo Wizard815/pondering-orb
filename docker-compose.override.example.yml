@@ -35,7 +35,7 @@ services:
       # - /mnt/user/appdata/swag/nginx:/nginx:ro
       # Plain nginx on the host: the whole folder, so sites-enabled's links into sites-available resolve:
       # - /etc/nginx:/nginx:ro
-    networks: [proxynat, ai_net]                     # added to docker-compose.yml's [orb, dockerapi]
+    networks: [proxynat, ai_net]                     # added to docker-compose.yml's [ai_net]
     labels:
       # Unraid's Docker tab: a WebUI link for Orb itself (add net.unraid.docker.icon with an image URL for an icon).
       net.unraid.docker.webui: "http://[IP]:[PORT:8095]/"
