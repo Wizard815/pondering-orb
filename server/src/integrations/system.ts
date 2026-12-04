@@ -33,7 +33,7 @@ export function docker(host: string, path: string): Promise<any> {
     const r = request({ ...where, path, timeout: 5000 }, res => {
       let b = ""; res.on("data", d => (b += d)); res.on("error", reject); res.on("aborted", () => reject(new Error("Docker closed the connection")));
       res.on("end", () => {
-        if ((res.statusCode || 0) >= 300) return reject(new Error(`Docker answered ${res.statusCode}${res.statusCode === 403 ? " (the socket proxy doesn't allow this)" : ""}`));
+        if ((res.statusCode || 0) >= 300) return reject(new Error(`Docker answered ${res.statusCode}${res.statusCode === 403 ? " (the Docker gate doesn't allow this)" : ""}`));
         try { resolve(JSON.parse(b)); } catch (e) { reject(e); }
       });
     });

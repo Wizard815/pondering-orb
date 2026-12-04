@@ -47,10 +47,9 @@ old Plans list is gone; it became task lists.
 - Config is `orb.yaml`, mounted at `/config/orb.yaml`. Secrets come from
   environment variables named in the YAML (`token_env`, `key_env`), never
   from the YAML itself, and never reach the browser.
-- Networks: Orb has its own network plus an internal one for the Docker
-  socket proxy. To reach apps by container name, join their networks (for
-  example `ai_net` for Argos and llmwiki, `proxynat` for a tunnel) in
-  `docker-compose.yml`; otherwise use `http://<host>:<port>` addresses.
+- Networks: Orb joins `ai_net`, the shared homelab network (Argos, llmwiki,
+  FAITH). Add others (for example `proxynat` for a tunnel) in
+  `docker-compose.override.yml`; otherwise use `http://<host>:<port>` addresses.
 
 ## Data model (SQLite)
 
@@ -470,9 +469,12 @@ page. Two options, and Orb can offer both:
    (built from `docker/btop`) and set Settings → btop terminal to
    `http://<host>:7681`.
 
-Don't mount `/var/run/docker.sock` into Orb directly: it gives root on the
-host. Put `docker-socket-proxy` in between with read-only access
-(`CONTAINERS=1`, `INFO=1`, everything else off) and point Orb at the proxy.
+The Docker socket gives root on the host, so Orb never opens it. The
+container starts as root only to run the Docker gate
+(`server/src/dockergate.ts`): it holds the socket and lets through GET list,
+inspect and stats, nothing else. Orb runs as `node`, which can't open the
+socket, and reaches the gate at `tcp://127.0.0.1:2375`. If the host socket is
+open to every user (mode 666), the gate warns in the log.
 
 ## Golem
 

@@ -102,8 +102,9 @@ visibility), or `docker login ghcr.io` first. To build it yourself instead,
 skip the pull and run `docker compose up -d --build`. The image is multi-arch
 (amd64, arm64), runs as a non-root user and has a health check.
 
-What the compose file starts: Orb, and a read-only Docker socket proxy for the
-System tab (it can list containers and nothing else). Everything else you
+What the compose file starts: one container, Orb. Inside it a read-only Docker
+gate opens the socket for the System tab (it can list containers and nothing
+else); Orb itself runs as `node` and can't open the socket. Everything else you
 already run stays where it is; Orb reaches it by address. Optional extras:
 
 ```bash
@@ -164,8 +165,8 @@ and `.env`. Stopping the container cleanly is enough for a consistent copy.
 - **"can't write to its data folder"** on start: run `sudo chown 1000:1000 data`.
 - **A tab says an app isn't set up**: its address is empty; set it in `.env`
   or Settings → Connections, then **Test**.
-- **The System tab shows no containers**: the socket proxy isn't running, or
-  `DOCKER_HOST` doesn't point at it.
+- **The System tab shows no containers**: `/var/run/docker.sock` isn't mounted
+  (the log says "docker gate listening" when it is).
 - **Days roll over at the wrong hour**: set `TZ` in `.env`. Settings → Logs
   shows the zone in use.
 
