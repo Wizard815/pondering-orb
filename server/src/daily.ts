@@ -118,7 +118,7 @@ export function dailyApi(app: FastifyInstance, deps: { records: Records; dav: Ca
     };
     let text = "";
     try {
-      const r = await chat({ baseUrl: g.baseUrl, model: g.model, key: secret(g.keyEnv), who, tools: [], maxRounds: 1, messages: [
+      const r = await chat({ baseUrl: g.baseUrl, model: g.model, key: secret(g.keyEnv), who, background: who === "orb", tools: [], maxRounds: 1, messages: [
         { role: "system", content: "You are Golem, the stone servant of the Pondering Orb, writing the user's morning brief. Plain, warm and short, with a light touch of wizard flavour. Markdown. Sections in this order: a one-line greeting with the weather; **Today** (events with times, tasks due or overdue, chores due); **This week** (the notable events); **Tasks to pick up** (top 3 by priority; tasks marked fromOmi came from Omi); **Money** (only if finances or coinpile is present: bills due this week with amounts, budgets near or over their limit, one line on this month (spent, earned, left to spend), the spending forecast as a share of income, critical or warning alerts, CDs maturing this week, the next paycheck split if it lands this week (amount, bills before the next one, what is left), and from coinpile.thisWeek one line on this week against last); **Yesterday, per Omi** (two lines from omiYesterday, only if present); **News** (5 bullets, one line each, most important first); **Markets** (one line on the watchlist, and net worth from finances only if present). Use only the data given; never invent events, tasks or prices. If a source failed, say so in one short line." },
         { role: "user", content: `Today is ${day} (${data.timeZone}). Data:\n${JSON.stringify(compact).slice(0, 24000)}` }] });
       text = r.text;

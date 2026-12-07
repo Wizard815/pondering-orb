@@ -43,10 +43,19 @@ const RETRY = [1500, 4000];
 const retryable = (status: number) => status === 429 || status >= 500;
 const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, no) => { const t = setTimeout(ok, ms); signal?.addEventListener("abort", () => { clearTimeout(t); no(new HttpError(499, "Stopped.")); }, { once: true }); });
 
+/** Headers for every model call. Argos shows usage and applies rules per app
+ *  by X-Argos-App; "X-Argos-Priority: low" tells its scheduler the call can
+ *  wait, so it never unloads another app's model for it. Other servers
+ *  (OpenRouter, the Claude API) ignore both. */
+export function modelHeaders(key?: string, background?: boolean): Record<string, string> {
+  return { "Content-Type": "application/json", "X-Argos-App": "orb", ...(background ? { "X-Argos-Priority": "low" } : {}), ...(key ? { Authorization: `Bearer ${key}` } : {}) };
+}
+
 /** One OpenAI-compatible chat API covers Golem's brains: Argos or any local
  *  /v1 server, OpenRouter, and the Claude API's OpenAI-compatible endpoint.
  *  Runs the tool loop here, so tools act with Orb's own rules. */
-export async function chat(opts: { baseUrl: string; model: string; key?: string; messages: Msg[]; tools: Tool[]; who: string; maxRounds?: number }) {
+export async function chat(opts: { baseUrl: string; model: string; key?: string; messages: Msg[]; tools: Tool[]; who: string; maxRounds?: number;
+  /** Nobody is waiting on it (the morning brief, market research): Argos may make it wait. */ background?: boolean }) {
   needModelCalls();
   const base = trimSlash(opts.baseUrl);
   if (!base) throw new HttpError(503, "Golem has no model endpoint. Set one in Settings → Golem.");
@@ -57,7 +66,7 @@ export async function chat(opts: { baseUrl: string; model: string; key?: string;
     needModelCalls();
     const send = () => call(`${base}/chat/completions`, {
       method: "POST", timeoutMs: 180000,
-      headers: { "Content-Type": "application/json", ...(opts.key ? { Authorization: `Bearer ${opts.key}` } : {}) },
+      headers: modelHeaders(opts.key, opts.background),
       body: JSON.stringify({ model: opts.model || undefined, messages: msgs, tools: tools.length ? tools : undefined }),
     });
     // A dropped connection is retried like a 5xx; a timeout isn't (it already waited 3 minutes).
@@ -98,7 +107,7 @@ export async function chatStream(opts: Parameters<typeof chat>[0] & { onEvent: (
     for (let attempt = 0; ; attempt++) {
       try {
         res = await fetch(`${base}/chat/completions`, { method: "POST", signal: opts.signal,
-          headers: { "Content-Type": "application/json", ...(opts.key ? { Authorization: `Bearer ${opts.key}` } : {}) },
+          headers: modelHeaders(opts.key, opts.background),
           body: JSON.stringify({ model: opts.model || undefined, messages: msgs, tools: tools.length ? tools : undefined, stream: true }) });
       } catch (e: any) {
         if (opts.signal?.aborted) throw new HttpError(499, "Stopped.");

@@ -107,17 +107,17 @@ export function marketApi(app: FastifyInstance, deps: { records: Records; cfg: (
     save({ date: day, status: "news", startedAt: Date.now(), finishedAt: 0, error: "", by: who, promptVersion: PROMPT_VERSION });
     try {
       // 1. Deep research: the day's market-moving news.
-      const news = await chat({ ...g, who: "market", tools: researchTools, maxRounds: 10, messages: [
+      const news = await chat({ ...g, who: "market", background: true, tools: researchTools, maxRounds: 10, messages: [
         { role: "system", content: `You are a markets research analyst. Today is ${day}. Research what is moving US markets today: macro and rates, earnings season, geopolitics, sectors, big company news. Call news_search at least 5 times with different queries, and read_page on the 2–4 most important articles. Then write a report in Markdown: the key stories (one paragraph each, with the date and source link), which sectors they affect and why, and every ticker that comes up. Only report what the sources say; mark anything uncertain.` },
         { role: "user", content: "Write today's market news report." }] });
       save({ status: "stocks", newsReport: news.text });
       // 2. Stock news: individual companies in play.
-      const stocks = await chat({ ...g, who: "market", tools: researchTools, maxRounds: 10, messages: [
+      const stocks = await chat({ ...g, who: "market", background: true, tools: researchTools, maxRounds: 10, messages: [
         { role: "system", content: `You are a stock research analyst. Today is ${day}. Find individual US stocks in the news: earnings beats and misses, guidance changes, analyst upgrades and downgrades, M&A, product news, unusual movers. Call news_search at least 5 times (e.g. "stock upgrade", "earnings beat", "shares jump", "guidance raised") and stock_quote on the most interesting tickers. Write a Markdown report: for each stock, the ticker, what happened, the source link, and the price move.` },
         { role: "user", content: "Write today's stock news report." }] });
       save({ status: "candidates", stockReport: stocks.text });
       // 3. Candidates from both reports.
-      const pickText = (await chat({ ...g, who: "market", tools: [], maxRounds: 1, messages: [
+      const pickText = (await chat({ ...g, who: "market", background: true, tools: [], maxRounds: 1, messages: [
         { role: "system", content: `From the two research reports, choose up to ${s.maxPicks} US stock tickers worth a closer look under this strategy: ${s.strategy} Never include: ${s.avoid.join(", ") || "(none)"}. Respond ONLY with JSON: {"picks":[{"symbol":"TICKER","thesis":"one or two sentences","catalyst":"the specific news","sources":["link", "..."]}]}` },
         { role: "user", content: `NEWS REPORT:\n${news.text.slice(0, 12000)}\n\nSTOCK REPORT:\n${stocks.text.slice(0, 12000)}` }] })).text;
       let cands: any[] = []; try { cands = JSON.parse(/\{[\s\S]*\}/.exec(pickText)?.[0] || "{}").picks || []; } catch { /* none */ }

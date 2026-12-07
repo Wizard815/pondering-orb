@@ -486,6 +486,13 @@ Settings picks the brain:
   or the Claude API (`https://api.anthropic.com/v1`, Messages API), with a
   model name and the env var that holds the key.
 
+Every model call sends `X-Argos-App: orb`, so Argos shows Orb's usage and
+applies its rules to Orb alone. The scheduled morning brief and market
+research also send `X-Argos-Priority: low`: Argos never unloads another
+app's model for them, they wait for room (up to 3 minutes a call). Golem's
+chat sends no priority. Other servers ignore both headers. See Argos's
+[apps and the scheduler](https://github.com/Wizard815/argos/blob/main/docs/kb/guides/routing/apps-and-the-scheduler.md).
+
 **Model calls switch** (top of Settings → Golem): off stops every model call
 Orb makes (Golem, the morning brief, market research and picks, handwriting)
 before anything leaves Orb, whichever endpoint is set. That matters for

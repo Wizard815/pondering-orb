@@ -123,3 +123,14 @@ test("TestGolem_ModelCallsSwitchStopsEveryModelCallAndIsSaved", async () => {
     await again.app.close();
   } finally { llm.close(); }
 });
+
+test("TestGolem_TellsArgosItsNameAndBackgroundGoesLow", async () => {
+  const { chat } = await import("../src/integrations/llm.js");
+  const seen: any[] = [];
+  const llm = await serve((req, _b, res) => { seen.push({ app: req.headers["x-argos-app"], prio: req.headers["x-argos-priority"] }); J(res, { choices: [{ message: { role: "assistant", content: "ok" } }] }); });
+  try {
+    await chat({ baseUrl: llm.url + "/v1", model: "m", messages: [{ role: "user", content: "hi" }], tools: [], who: "t", maxRounds: 1 });
+    await chat({ baseUrl: llm.url + "/v1", model: "m", messages: [{ role: "user", content: "hi" }], tools: [], who: "orb", maxRounds: 1, background: true });
+    assert.deepEqual(seen, [{ app: "orb", prio: undefined }, { app: "orb", prio: "low" }]);
+  } finally { llm.close(); }
+});

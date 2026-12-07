@@ -7,7 +7,7 @@ import { HttpError } from "./records.js";
 import type { OrbConfig } from "./config.js";
 import { secret, okEnvName } from "./config.js";
 import { call, trimSlash } from "./integrations/http.js";
-import { needModelCalls } from "./integrations/llm.js";
+import { modelHeaders, needModelCalls } from "./integrations/llm.js";
 import { isDay } from "./dates.js";
 
 /** Handwritten notes: a page from the BOOX (exported as an image; the
@@ -55,7 +55,7 @@ export function handwritingApi(app: FastifyInstance, deps: { records: Records; c
     if (!base) throw new HttpError(503, "Set a vision model in Settings → Journal (or Golem's endpoint).");
     const hints = hintWords(await samples());
     const r = await call(`${base}/chat/completions`, { method: "POST", timeoutMs: 180000,
-      headers: { "Content-Type": "application/json", ...(secret(o.keyEnv) ? { Authorization: `Bearer ${secret(o.keyEnv)}` } : {}) },
+      headers: modelHeaders(secret(o.keyEnv)),
       body: JSON.stringify({ model: o.model || undefined, temperature: 0, messages: [
         { role: "system", content: "You transcribe handwritten notes exactly. Keep the writer's words, order and line breaks. Use Markdown only where the page shows it: '- ' for bullets, '- [ ] ' / '- [x] ' for checkboxes, '#' for a clearly larger heading. Write [illegible] for anything you can't read; never guess whole sentences. Ignore ruled lines, page borders and doodles. Output only the transcription." },
         { role: "user", content: [
