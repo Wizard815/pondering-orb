@@ -65,6 +65,15 @@ export async function widgetData(name: string, w: WidgetCfg, store?: Store) {
     data = { type: "firefly", ...(await ffOverview({ name, url: w.url, keyEnv: w.keyEnv })) };
   } else if (w.type === "coinpile") {
     data = { type: "coinpile", ...(await cpSummary({ name, url: w.url, keyEnv: w.keyEnv })) };
+  } else if (w.type === "radio") {
+    // Radio Tower: the assistants' morning stand-ups, newest first. Its token reads only these.
+    if (!key) throw new HttpError(400, `${w.keyEnv || "The stand-up token"} is empty. Make one with \`radio-tower key orb\` and put it in RADIO_STANDUP_TOKEN on both sides.`);
+    const r = await call(`${base}/v1/standups?limit=7`, { headers: { Authorization: `Bearer ${key}` } });
+    if (r.status === 401) throw new HttpError(502, `Radio Tower refused the token${w.keyEnv ? ` in ${w.keyEnv}` : ""}. It must match RADIO_STANDUP_TOKEN there.`);
+    if (!r.ok) throw new HttpError(502, `Radio Tower answered ${r.status}.`);
+    const list: any[] = Array.isArray(r.body?.standups) ? r.body.standups : [];
+    data = { type: "radio", link: w.link || base, standupAt: String(r.body?.standup_at || ""),
+      standups: list.slice(0, 7).map(s => ({ id: Number(s.id) || 0, at: new Date(Number(s.created) * 1000).toISOString(), text: String(s.text || "").slice(0, 4000) })) };
   } else if (w.type === "omi") {
     const c = { name, url: w.url, keyEnv: w.keyEnv };
     const [days, convs] = await Promise.all([omiDays(c, 2), omiConversations(c, 5)]);

@@ -112,3 +112,27 @@ test("TestWidgets_SeerrRequests", async () => {
     assert.equal(bad.statusCode, 502); assert.match(bad.json().error, /Seerr refused the API key in TEST_SEERR/);
   } finally { sr.server.close(); }
 });
+
+test("TestWidgets_RadioTowerStandups", async () => {
+  const s = await serve((req, body, res) => {
+    if (req.headers.authorization !== "Bearer rt-token") return J(res, { error: "send a stand-up token" }, 401);
+    if (req.url === "/v1/standups?limit=7") return J(res, { standup_at: "08:00", standups: [
+      { id: 9, created: 1797120000, text: "Since yesterday: 4 in the Kitchen.\n- Server room, A.U.T.O: cache 91% full" },
+      { id: 4, created: 1797033600, text: "A quiet day." }] });
+    J(res, {}, 404);
+  });
+  process.env.TEST_RADIO = "rt-token";
+  try {
+    const w = (await (await appWith("Radio Tower", "radio", s.url, "TEST_RADIO")).inject({ url: "/api/widgets/Radio%20Tower" })).json();
+    assert.equal(w.type, "radio"); assert.equal(w.standupAt, "08:00");
+    assert.deepEqual(w.standups.map((x: any) => x.id), [9, 4], "newest first");
+    assert.match(w.standups[0].text, /cache 91% full/);
+    assert.ok(!JSON.stringify(w).includes("rt-token"), "the token never reaches the page");
+    process.env.TEST_RADIO = "wrong";
+    const bad = await (await appWith("Radio wrong", "radio", s.url, "TEST_RADIO")).inject({ url: "/api/widgets/Radio%20wrong" });
+    assert.equal(bad.statusCode, 502); assert.match(bad.json().error, /Radio Tower refused the token in TEST_RADIO/);
+    process.env.TEST_RADIO = "";
+    const none = await (await appWith("Radio empty", "radio", s.url, "TEST_RADIO")).inject({ url: "/api/widgets/Radio%20empty" });
+    assert.equal(none.statusCode, 400); assert.match(none.json().error, /TEST_RADIO is empty/);
+  } finally { s.server.close(); }
+});

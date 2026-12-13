@@ -102,6 +102,22 @@ function Seerr({ data }: { data: any }) {
   </>;
 }
 
+/** Radio Tower: the latest stand-up in full, the week before it folded away. */
+function Radio({ data }: { data: any }) {
+  const [latest, ...older] = data.standups as any[];
+  const day = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (!latest) return <div className="empty small">No stand-up yet{data.standupAt ? `; the first comes at ${data.standupAt}` : ""}.</div>;
+  return <>
+    <div className="small"><b>{day(latest.at)}</b> <span className="hint">{time(latest.at)}</span></div>
+    <div className="small" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{latest.text}</div>
+    {older.length > 0 && <details style={{ marginTop: 6 }}><summary className="small">Earlier stand-ups ({older.length})</summary>
+      {older.map((s: any) => <div key={s.id} style={{ marginTop: 6 }}><div className="small"><b>{day(s.at)}</b> <span className="hint">{time(s.at)}</span></div>
+        <div className="small" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{s.text}</div></div>)}</details>}
+    <div className="hint">From Radio Tower{data.standupAt ? ` · daily at ${data.standupAt}` : ""}</div>
+  </>;
+}
+
 /** Live data for an app with `widget:` in the apps YAML (Plex, SABnzbd, Sonarr, ...),
  *  fetched through the server so the app's key never reaches the browser. */
 export function LiveWidget({ name }: { name: string }) {
@@ -118,6 +134,7 @@ export function LiveWidget({ name }: { name: string }) {
   if (data.type === "omi") return <Omi data={data} />;
   if (data.type === "firefly") return <Firefly data={data} />;
   if (data.type === "coinpile") return <Coinpile data={data} />;
+  if (data.type === "radio") return <Radio data={data} />;
   if (data.type === "immich") return <Immich name={name} data={data} />;
   if (data.type === "sonarr" || data.type === "radarr") return <Arr data={data} />;
   if (data.type === "tautulli") return <Tautulli data={data} />;
