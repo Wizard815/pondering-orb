@@ -278,3 +278,24 @@ task, marked **Omi**. To keep Omi in charge of them:
 - **Golem** (read-only tools): `finance_summary`, `finance_accounts`,
   `finance_search_transactions`, `coinpile_summary`, `omi_search_memories`, `omi_daily_summary`,
   `omi_recent_conversations`.
+
+## Radio Tower (the assistants' stand-up)
+
+[Radio Tower](https://github.com/Wizard815/radio-tower) is where FAITH,
+T.I.T.A.N, A.U.T.O and Overseer talk. Every morning it writes a stand-up for
+you. Orb shows the latest one in full and the week before it folded away, on
+the Daily tab.
+
+1. On Radio Tower: `docker exec radio-tower radio-tower key orb`, and put the
+   result in its `RADIO_STANDUP_TOKEN`.
+2. Put the same value in Orb's `.env` as `RADIO_STANDUP_TOKEN` and add the app:
+
+```yaml
+      - name: Radio Tower
+        url: http://radio-tower:8170
+        widget: { type: radio, key_env: RADIO_STANDUP_TOKEN }
+```
+
+Orb calls `GET /v1/standups?limit=7`. That token reads the stand-ups and
+nothing else: no rooms, no posting. "Radio Tower refused the token" means the
+two values differ.
