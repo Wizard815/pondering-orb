@@ -7,11 +7,18 @@ import { ffOverview } from "./firefly.js";
 import { cpSummary } from "./coinpile.js";
 import { immichWidget } from "./immich.js";
 import { arrWidget, tautulliWidget, seerrWidget } from "./media.js";
+import type { Store } from "../db.js";
 
 /** Live app panels. Each app in the apps YAML may have
- *    widget: { type: plex | sabnzbd | immich | sonarr | radarr | tautulli | seerr | ..., url: http://..., key_env: NAME }
+ *    widget: { type: plex | sabnzbd | immich | sonarr | radarr | tautulli | seerr | mediacheck | custom | ..., url: http://..., key_env: NAME }
  *  The server calls the app with the key from the named environment variable
- *  and hands the browser a small JSON shape; the key never reaches the page. */
+ *  and hands the browser a small JSON shape; the key never reaches the page.
+ *
+ *  `custom` is the escape hatch for any app with no dedicated type: the
+ *  server GETs `url` (sending `key_env`'s value as a Bearer token, if given)
+ *  and expects back { title?, status?: "ok"|"warn"|"err", lines?: string[] }.
+ *  `mediacheck` has no url - it just reads a doc this Orb's own DB already
+ *  holds (written by an external script, no HTTP round trip needed). */
 export type WidgetCfg = { type: string; url: string; keyEnv?: string; link?: string };
 export function widgetsFrom(yaml: string): Record<string, WidgetCfg> {
   const out: Record<string, WidgetCfg> = {};
@@ -24,10 +31,17 @@ export function widgetsFrom(yaml: string): Record<string, WidgetCfg> {
 }
 
 const cache = new Map<string, { at: number; data: unknown }>();
-export async function widgetData(name: string, w: WidgetCfg) {
+export async function widgetData(name: string, w: WidgetCfg, store?: Store) {
   // Keyed by the address too, so pointing a widget somewhere else shows the change at once.
   const ck = `${name}|${w.type}|${w.url}`;
   const hit = cache.get(ck); if (hit && Date.now() - hit.at < 10000) return hit.data;
+
+  if (w.type === "mediacheck") {
+    const doc = store?.get("status", "media_check") as any;
+    const data = doc ? { type: "mediacheck", ...doc } : { type: "mediacheck", lines: ["No run recorded yet."] };
+    cache.set(ck, { at: Date.now(), data }); return data;
+  }
+
   const base = trimSlash(w.url); if (!base) throw new HttpError(400, `${name}'s widget has no url.`);
   const key = secret(w.keyEnv);
   let data: unknown;
@@ -63,6 +77,11 @@ export async function widgetData(name: string, w: WidgetCfg) {
     data = await tautulliWidget(w);
   } else if (w.type === "seerr" || w.type === "jellyseerr" || w.type === "overseerr") {
     data = await seerrWidget(w);
+  } else if (w.type === "custom") {
+    const r = await call(base, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+    if (!r.ok) throw new HttpError(502, `${name} answered ${r.status}.`);
+    const b: any = r.body || {};
+    data = { type: "custom", title: b.title || name, status: b.status || "ok", lines: Array.isArray(b.lines) ? b.lines.slice(0, 10) : [] };
   } else throw new HttpError(400, `No live view for widget type ${w.type}.`);
   cache.set(ck, { at: Date.now(), data }); return data;
 }

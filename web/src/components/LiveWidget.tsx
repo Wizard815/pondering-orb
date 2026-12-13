@@ -122,5 +122,13 @@ export function LiveWidget({ name }: { name: string }) {
   if (data.type === "sonarr" || data.type === "radarr") return <Arr data={data} />;
   if (data.type === "tautulli") return <Tautulli data={data} />;
   if (data.type === "seerr") return <Seerr data={data} />;
+  if (data.type === "custom") return <div>
+    {data.title && <div className="small" style={{ fontWeight: 600 }}>{data.title}</div>}
+    {data.lines?.length ? <ul className="list small">{data.lines.map((l: string, i: number) => <li key={i}>{l}</li>)}</ul> : <div className="empty small">Nothing to report.</div>}
+  </div>;
+  if (data.type === "mediacheck") return <div className={data.status === "warn" ? "err-inline small" : "small"}>
+    {data.lines?.length ? <ul className="list small">{data.lines.map((l: string, i: number) => <li key={i}>{l}</li>)}</ul> : <div className="empty small">Nothing to report.</div>}
+    {data.at && <div className="hint">Last checked {ago(data.at)}</div>}
+  </div>;
   return null;
 }

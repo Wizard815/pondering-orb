@@ -13,7 +13,7 @@ import type { Route, DnsName } from "./proxies.js";
 export type Port = { private: number; public: number; type: string };
 export type AppSource = {
   key: string; name: string; source: "unraid" | "docker"; state: string; image: string;
-  ports: Port[]; networkMode: string; ip: string;
+  ports: Port[]; networkMode: string; ip: string; ips?: string[];
   /** Unraid's WebUI template, e.g. "http://[IP]:[PORT:8080]/" (resolved in the browser). */
   webui: string; icon: string; updateAvailable: boolean;
 };
@@ -46,7 +46,7 @@ export async function dockerApps(host: string): Promise<AppSource[]> {
     return { key: `ct:${(c.Names?.[0] || "").replace(/^\//, "")}`, name: (c.Names?.[0] || "").replace(/^\//, ""), source: "docker" as const, state: String(c.State || ""), image: String(c.Image || ""),
       ports: (c.Ports || []).map((p: any) => ({ private: Number(p.PrivatePort) || 0, public: Number(p.PublicPort) || 0, type: String(p.Type || "tcp") }))
         .filter((p: Port, i: number, a: Port[]) => p.private && a.findIndex(q => q.private === p.private && q.public === p.public && q.type === p.type) === i), // IPv4 and IPv6 bindings repeat
-      networkMode: String(c.HostConfig?.NetworkMode || ""), ip: String((Object.values(nets)[0] as any)?.IPAddress || ""),
+      networkMode: String(c.HostConfig?.NetworkMode || ""), ip: String((Object.values(nets)[0] as any)?.IPAddress || ""), ips: Object.values(nets).map((n: any) => String(n?.IPAddress || "")).filter(Boolean),
       webui: String(l["net.unraid.docker.webui"] || ""), icon: /^https?:\/\//.test(String(l["net.unraid.docker.icon"] || "")) ? String(l["net.unraid.docker.icon"]) : "", updateAvailable: false };
   }).filter(c => c.name);
 }
@@ -59,7 +59,7 @@ export async function serverApps(o: { base: string; token: string; dockerHost: s
     o.dockerHost ? dockerApps(o.dockerHost).catch(e => { notes.push(`Docker: ${e.message}`); return null; }) : Promise.resolve(null),
   ]);
   const byName = new Map((dk || []).map(c => [c.name, c]));
-  const apps = ag ? ag.map(c => { const d = byName.get(c.name); return d ? { ...c, webui: d.webui, icon: d.icon, ports: c.ports.length ? c.ports : d.ports, networkMode: c.networkMode || d.networkMode } : c; }) : dk || [];
+  const apps = ag ? ag.map(c => { const d = byName.get(c.name); return d ? { ...c, webui: d.webui, icon: d.icon, ports: c.ports.length ? c.ports : d.ports, networkMode: c.networkMode || d.networkMode, ips: [...new Set([c.ip, ...(d.ips || [])].filter(Boolean))] } : c; }) : dk || [];
   return { apps: apps.sort((a, b) => a.name.localeCompare(b.name)), notes, sources: { unraid: !!ag, docker: !!dk } };
 }
 
@@ -125,8 +125,11 @@ export function linkFor(a: AppSource, ctx: LinkContext): Link {
   const pub = a.ports.filter(p => p.type === "tcp").map(p => p.public || (a.networkMode === "host" ? p.private : 0)).filter(Boolean);
   const priv = a.ports.filter(p => p.type === "tcp").map(p => p.private);
   if (a.networkMode === "host") pub.push(...priv);
-  const me = new Set([a.name.toLowerCase(), a.ip].filter(Boolean));
-  const route = ctx.routes.find(r => (here.has(r.host) && pub.includes(r.port)) || (me.has(r.host) && (priv.includes(r.port) || pub.includes(r.port))));
+  const me = new Set([a.name.toLowerCase(), a.ip, ...(a.ips || [])].filter(Boolean));
+  // An app with its own LAN address (macvlan, like AMP) is the only thing there, whatever port the proxy uses.
+  const own = new Set([a.ip, ...(a.ips || [])].filter(ip => ip && !here.has(ip) && !/^172\.(1[6-9]|2\d|3[01])\./.test(ip)));
+  const route = ctx.routes.find(r => (here.has(r.host) && pub.includes(r.port)) || (me.has(r.host) && (priv.includes(r.port) || pub.includes(r.port))))
+    || ctx.routes.find(r => own.has(r.host));
   if (route) return { url: `${route.https ? "https" : "http"}://${route.names[0]}`, via: route.via };
   const named = ctx.dns.find(d => here.has(d.ip) && norm(d.name.split(".")[0]) === norm(a.name));
   if (named) { const u = appUrl(a, named.name); if (u) return { url: u, via: "dns" }; }

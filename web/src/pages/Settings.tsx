@@ -29,12 +29,15 @@ const CONNS: { id: string; name: string; fields: [string, string][]; note?: stri
 function Connections() {
   const ui = useUi(), s = useSettings(), [eff, setEff] = useState<any>(null), [res, setRes] = useState<Record<string, { ok: boolean; detail: string }>>({});
   useEffect(() => { get("/api/config").then(setEff).catch(() => {}); }, [JSON.stringify(s.connections)]);
-  const val = (id: string, f: string) => s.connections?.[id]?.[f] ?? eff?.[id]?.[f] ?? "";
-  return <><p className="hint" style={{ margin: 0 }}>Addresses as this server sees them. Keys and passwords stay in environment variables; only their names are saved.</p>
-    <div className="conns">{CONNS.map(c => <form key={c.id} className="conn" onSubmit={async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.currentTarget).entries());
+  const raw = (id: string, f: string) => String(s.connections?.[id]?.[f] ?? eff?.[id]?.[f] ?? "");
+  const sealed = (id: string, f: string) => raw(id, f).startsWith("sealed:");
+  const val = (id: string, f: string) => (sealed(id, f) ? "" : raw(id, f));
+  return <><p className="hint" style={{ margin: 0 }}>Addresses as this server sees them. For a key or password, give the name of the environment variable that holds it, or paste the key itself: Orb saves it encrypted and never shows it again.</p>
+    <div className="conns">{CONNS.map(c => <form key={c.id} className="conn" onSubmit={async e => { e.preventDefault(); const v: Record<string, any> = Object.fromEntries(new FormData(e.currentTarget).entries());
+        for (const [f] of c.fields) if (sealed(c.id, f) && !String(v[f] ?? "").trim()) v[f] = raw(c.id, f); // left empty: keep the saved secret
         try { await saveSettings({ connections: { ...(s.connections || {}), [c.id]: v } }); setRes({ ...res, [c.id]: { ok: true, detail: "Saved. Test checks the saved values." } }); } catch (x) { ui.error(x); } }}>
       <h4 className="group-name">{c.name}</h4>
-      {c.fields.map(([f, l]) => <label key={f} className="small">{l}<input type="text" name={f} defaultValue={val(c.id, f)} key={val(c.id, f)} /></label>)}
+      {c.fields.map(([f, l]) => <label key={f} className="small">{l}<input type="text" name={f} defaultValue={val(c.id, f)} key={raw(c.id, f)} placeholder={sealed(c.id, f) ? "Saved, encrypted. Type to replace." : undefined} /></label>)}
       {c.note && <div className="hint">{c.note}</div>}
       <div className="row"><button className="btn primary" type="submit">Save</button><button className="btn" type="button" onClick={async () => { setRes({ ...res, [c.id]: { ok: true, detail: "Testing…" } }); try { setRes({ ...res, [c.id]: await post(`/api/connections/test/${c.id}`) }); } catch (x: any) { setRes({ ...res, [c.id]: { ok: false, detail: x.message } }); } }}>Test</button></div>
       {res[c.id] && <div className={res[c.id].ok ? "okmsg" : "err-inline"}>{res[c.id].detail}</div>}

@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { parse } from "yaml";
+import { isSealed, unseal } from "./sealed.js";
 
 /** Settings that come from orb.yaml. Secrets never live here: the YAML names
  *  environment variables (`*_env`) and the server reads them at call time. */
@@ -115,9 +116,11 @@ export function loadConfig(path = process.env.ORB_CONFIG || "/config/orb.yaml", 
 /** Env var names a setting may point a key at: plain upper-case names, and
  *  never Orb's own (ORB_PASSWORD, ORB_API_TOKENS ...). */
 export const okEnvName = (n: unknown) => typeof n === "string" && /^[A-Z_][A-Z0-9_]{0,63}$/.test(n) && !n.startsWith("ORB_");
-export const secret = (name?: string) => (okEnvName(name) ? process.env[name!] || "" : "");
+/** A variable name, or a secret sealed from Settings (see sealed.ts). */
+export const okSecretRef = (n: unknown) => okEnvName(n) || isSealed(n);
+export const secret = (name?: string) => (isSealed(name) ? unseal(name) : okEnvName(name) ? process.env[name!] || "" : "");
 /** Settings from the web app with any unsafe *Env name dropped. */
 export function envSafe(o: unknown): Record<string, any> {
   if (!o || typeof o !== "object") return {};
-  return Object.fromEntries(Object.entries(o as Record<string, any>).filter(([k, v]) => !/Env$/.test(k) || okEnvName(v))); // an empty name keeps the default
+  return Object.fromEntries(Object.entries(o as Record<string, any>).filter(([k, v]) => !/Env$/.test(k) || okSecretRef(v))); // an empty name keeps the default
 }

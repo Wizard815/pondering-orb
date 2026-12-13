@@ -23,8 +23,8 @@ groups:
         rune: Up
         url: http://upstream-manager:5000
         description: Upstreams, branches, approval requests
-  # Live panels: give an app a widget (plex, sabnzbd, sonarr, radarr, tautulli, seerr, firefly, coinpile, omi
-  # or immich) and the name of the
+  # Live panels: give an app a widget (plex, sabnzbd, sonarr, radarr, tautulli, seerr, firefly, coinpile, omi,
+  # immich, custom or mediacheck) and the name of the
   # environment variable that holds its key on the Orb server.
   # - name: Media
   #   apps:
@@ -56,6 +56,13 @@ groups:
   #     - name: Immich
   #       url: http://192.168.20.5:8407
   #       widget: { type: immich, url: http://immich:2283, key_env: IMMICH_API_KEY }
+  #     - name: Media Pipeline
+  #       url: ""
+  #       widget: { type: mediacheck }   # reads a doc any script on the host can write directly
+  #     - name: Some Other App
+  #       url: http://otherapp:1234
+  #       widget: { type: custom, url: http://otherapp:1234/orb-status, key_env: OTHERAPP_TOKEN }
+  #       # expects back JSON: { "title": "...", "status": "ok"|"warn"|"err", "lines": ["...", "..."] }
   # Your own apps, read only (add page: true for a full tab):
   # - name: Household
   #   apps:

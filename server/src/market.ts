@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Records } from "./records.js";
 import { HttpError } from "./records.js";
 import type { OrbConfig } from "./config.js";
-import { okEnvName, secret } from "./config.js";
+import { okSecretRef, secret } from "./config.js";
 import { chat, type Tool } from "./integrations/llm.js";
 import { newsSearch, quote, cleanSymbol, type Bar } from "./integrations/daily.js";
 import { indicators, readPage } from "./integrations/research.js";
@@ -30,7 +30,7 @@ export const marketSettings = (records: Records): MarketSettings => {
   return { ...MARKET_DEFAULTS, ...s, on: !!s.on, hour: Math.max(0, Math.min(23, Math.round(+s.hour) || MARKET_DEFAULTS.hour)), weekdaysOnly: s.weekdaysOnly !== false,
     maxPicks: Math.max(1, Math.min(10, Math.round(+s.maxPicks) || 5)), notional: Math.max(1, +s.notional || 100), index: cleanSymbol(s.index) || "SPY",
     avoid: Array.isArray(s.avoid) ? s.avoid.map(cleanSymbol).filter(Boolean) : [], strategy: String(s.strategy || MARKET_DEFAULTS.strategy).slice(0, 2000),
-    decider: { kind: s.decider?.kind === "jev" ? "jev" : "openai", baseUrl: /^https?:\/\//.test(s.decider?.baseUrl || "") ? String(s.decider.baseUrl).trim() : "", model: String(s.decider?.model || "").trim(), keyEnv: okEnvName(s.decider?.keyEnv) ? s.decider.keyEnv : "" } };
+    decider: { kind: s.decider?.kind === "jev" ? "jev" : "openai", baseUrl: /^https?:\/\//.test(s.decider?.baseUrl || "") ? String(s.decider.baseUrl).trim() : "", model: String(s.decider?.model || "").trim(), keyEnv: okSecretRef(s.decider?.keyEnv) ? s.decider.keyEnv : "" } };
 };
 
 /** The questions every candidate gets. The bands decide what counts as

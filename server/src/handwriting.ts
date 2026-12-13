@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import type { Records } from "./records.js";
 import { HttpError } from "./records.js";
 import type { OrbConfig } from "./config.js";
-import { secret, okEnvName } from "./config.js";
+import { secret, okSecretRef } from "./config.js";
 import { call, trimSlash } from "./integrations/http.js";
 import { modelHeaders, needModelCalls } from "./integrations/llm.js";
 import { isDay } from "./dates.js";
@@ -22,7 +22,7 @@ export type OcrSettings = { baseUrl: string; model: string; keyEnv: string };
 export const ocrSettings = (records: Records, cfg: () => OrbConfig): OcrSettings => {
   const o: any = ((records.get("settings", "app") as any)?.journal || {}).ocr || {}, g = cfg().golem;
   // Empty means Golem's endpoint and model (which must then be able to read images).
-  return { baseUrl: /^https?:\/\//.test(o.baseUrl || "") ? String(o.baseUrl) : g.baseUrl, model: String(o.model || "").trim() || g.model, keyEnv: okEnvName(o.keyEnv) ? o.keyEnv : o.baseUrl ? "" : g.keyEnv };
+  return { baseUrl: /^https?:\/\//.test(o.baseUrl || "") ? String(o.baseUrl) : g.baseUrl, model: String(o.model || "").trim() || g.model, keyEnv: okSecretRef(o.keyEnv) ? o.keyEnv : o.baseUrl ? "" : g.keyEnv };
 };
 
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };

@@ -9,6 +9,7 @@ import { Store } from "./db.js";
 import { Records, HttpError, isColl, Change } from "./records.js";
 import { Auth } from "./auth.js";
 import { OrbConfig, loadConfig, secret, envSafe } from "./config.js";
+import { setKeyFile, sealEnvFields } from "./sealed.js";
 import { Upstream } from "./integrations/upstream.js";
 import { uptime } from "./integrations/uptime.js";
 import { syncKuma, sitesFrom, appSites, serverSites, WEBSITES, APPS, SERVER } from "./integrations/kumasync.js";
@@ -54,6 +55,12 @@ export interface AppOptions { dataFile?: string; config?: OrbConfig; webDir?: st
 
 export async function buildApp(o: AppOptions = {}) {
   const store = new Store(o.dataFile ?? ":memory:");
+  // Secrets pasted into Settings are sealed with a key kept outside orb.db.
+  setKeyFile(pjoin(o.dataFile && o.dataFile !== ":memory:" ? dirname(o.dataFile) : tempData(), "secret.key"));
+  for (const d of store.list("settings") as any[]) { // older saves kept them as typed
+    const { id, version: _v, ...rest } = d, r = sealEnvFields(rest);
+    if (r.changed) store.set("settings", id, r.value);
+  }
   const base = o.config ?? loadConfig();
   // Settings saved from the web app (Settings → Connections, Golem) override orb.yaml.
   const cfg = (): OrbConfig => {
@@ -277,6 +284,8 @@ export async function buildApp(o: AppOptions = {}) {
     const raw = req.body ?? {};
     if (typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, "Send a JSON object.");
     const body: Record<string, any> = { ...raw };
+    // A key or password typed where a variable name goes is sealed before it is saved.
+    if (c === "settings") Object.assign(body, sealEnvFields(body).value);
     if (c === "settings" && body.btopUrl && !/^https?:\/\//i.test(String(body.btopUrl))) throw new HttpError(422, "The btop address must start with http:// or https://.");
     if (c === "tasks" || c === "chores") {
       const cur: any = id && records.get(c, id);
