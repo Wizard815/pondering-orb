@@ -3,8 +3,12 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Store } from "./db.js";
 import { Devices } from "./devices.js";
 
-/** Two ways in:
+/** Three ways in:
  *  - People sign in with ORB_PASSWORD and get an HttpOnly session cookie.
+ *  - Behind Authentik (its proxy, or NPM's gate), Wizard's Authentik login: the
+ *    proxy sends X-authentik-* headers plus a shared secret, X-Authentik-Gate,
+ *    and ORB_AUTHENTIK_GATE_SECRET must match it. Only the admin group
+ *    (ORB_AUTHENTIK_GROUP) and, when set, ORB_AUTHENTIK_USERS get in.
  *  - Agents send `Authorization: Bearer <token>`; ORB_API_TOKENS holds
  *    "name:token" pairs, and the name is recorded as `by` on what they write.
  *  With neither set, Orb is open, which is only for a private LAN; the
@@ -12,7 +16,14 @@ import { Devices } from "./devices.js";
 export class Auth {
   tokens = new Map<string, string>();
   devices: Devices;
-  constructor(private store: Store, private password = process.env.ORB_PASSWORD || "", tokens = process.env.ORB_API_TOKENS || "") {
+  gate: { secret: string; group: string; users: string[] };
+  constructor(private store: Store, private password = process.env.ORB_PASSWORD || "", tokens = process.env.ORB_API_TOKENS || "",
+    gate: { secret?: string; group?: string; users?: string } = {}) {
+    this.gate = {
+      secret: gate.secret ?? process.env.ORB_AUTHENTIK_GATE_SECRET ?? "",
+      group: gate.group ?? process.env.ORB_AUTHENTIK_GROUP ?? "admin",
+      users: (gate.users ?? process.env.ORB_AUTHENTIK_USERS ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean),
+    };
     this.devices = new Devices(store);
     for (const pair of tokens.split(",").map(s => s.trim()).filter(Boolean)) {
       const i = pair.indexOf(":");
@@ -22,6 +33,15 @@ export class Auth {
     }
   }
   get open() { return !this.password && this.tokens.size === 0; }
+  /** True when the Authentik proxy vouches for Wizard (see the comment above). */
+  authentik(req: FastifyRequest) {
+    const g = this.gate;
+    const got = String(req.headers["x-authentik-gate"] ?? "");
+    if (!g.secret || !got || !timingSafeEqual(hashBuf(got), hashBuf(g.secret))) return false;
+    const user = String(req.headers["x-authentik-username"] ?? "").trim().toLowerCase();
+    if (!user || (g.users.length && !g.users.includes(user))) return false;
+    return String(req.headers["x-authentik-groups"] ?? "").split("|").map(x => x.trim()).includes(g.group);
+  }
   checkPassword(p: string) {
     if (!this.password) return false;
     // Hash both sides so the compare takes the same time whatever the length.
@@ -58,6 +78,7 @@ export class Auth {
   who(req: FastifyRequest): string | null {
     const h = req.headers.authorization || "";
     if (h.startsWith("Bearer ")) { const t = h.slice(7).trim(); if (!t) return null; return this.tokens.get(hash(t)) ?? (this.devices.check(t) ? "you" : null); }
+    if (this.authentik(req)) return "you";
     const c = (req as any).cookies?.orb_session as string | undefined;
     if (c && this.store.db.prepare("SELECT 1 FROM sessions WHERE token = ? AND created_at >= ?").get(c, Date.now() - Auth.MAX_AGE)) return "you";
     return this.open ? "you" : null;

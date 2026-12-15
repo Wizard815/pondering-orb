@@ -120,6 +120,7 @@ Start from [`.env.example`](.env.example). Values here never reach the browser.
 | --- | --- |
 | `TZ` | Your time zone, e.g. `America/Chicago`. It decides what "today" is for logs, chores, bills and the brief. Use the same one in your other apps. |
 | `ORB_PASSWORD` | Sign-in for the web app (required) |
+| `ORB_AUTHENTIK_GATE_SECRET` | Optional: behind Authentik, the shared secret the proxy sends as `X-Authentik-Gate`. With it set, Wizard's Authentik login opens the Orb with no password (group `ORB_AUTHENTIK_GROUP`, default `admin`; only `ORB_AUTHENTIK_USERS` if set) |
 | `ORB_API_TOKENS` | `name:token` pairs for agents and `/mcp`, e.g. `hermes:abc,claude:def`; the name is recorded on what each one writes |
 | `ORB_PORT`, `ORB_HOSTNAME` | The host port (default 8095) and the name the System tab shows |
 | `MILACLONE_URL` | Milaclone's address as your browser reaches it, for the Ideas tab |
