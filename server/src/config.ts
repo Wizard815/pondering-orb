@@ -23,6 +23,9 @@ export interface OrbConfig {
   npm: { baseUrl: string; emailEnv: string; passwordEnv: string };
   nginx: { confDir: string; domain: string };
   technitium: { baseUrl: string; tokenEnv: string };
+  /** Cloudflare tunnel and Access, read only, for the Tunnel page (integrations/cloudflare.ts). apiUrl is fixed by
+   *  orb.yaml (tests point it at a fake); Settings only sets the account and the token's variable. */
+  cloudflare: { accountId: string; tokenEnv: string; apiUrl: string };
   /** ntfy push notifications: the server's address, one protected topic, and the variable holding an access token
    *  with write access to it. events: which alerts to send (uptime, outbox, brief, media; empty = all). */
   ntfy: { url: string; topic: string; tokenEnv: string; events: string };
@@ -45,6 +48,7 @@ const DEFAULTS: OrbConfig = {
   npm: { baseUrl: "", emailEnv: "NPM_EMAIL", passwordEnv: "NPM_PASSWORD" },
   nginx: { confDir: "", domain: "" },
   technitium: { baseUrl: "", tokenEnv: "TECHNITIUM_TOKEN" },
+  cloudflare: { accountId: "", tokenEnv: "CLOUDFLARE_API_TOKEN", apiUrl: "https://api.cloudflare.com/client/v4" },
   ntfy: { url: "", topic: "", tokenEnv: "NTFY_TOKEN", events: "" },
   pollMinutes: 15,
 };
@@ -84,6 +88,7 @@ export function loadConfig(path = process.env.ORB_CONFIG || "/config/orb.yaml", 
     npm: { ...DEFAULTS.npm, ...(raw.npm ?? {}) },
     nginx: { ...DEFAULTS.nginx, ...(raw.nginx ?? {}) },
     technitium: { ...DEFAULTS.technitium, ...(raw.technitium ?? {}) },
+    cloudflare: { ...DEFAULTS.cloudflare, ...(raw.cloudflare ?? {}) },
     ntfy: { ...DEFAULTS.ntfy, ...(raw.ntfy ?? {}) },
   };
   // Addresses can also come from the environment (docker-compose.example.yml).
@@ -104,6 +109,7 @@ export function loadConfig(path = process.env.ORB_CONFIG || "/config/orb.yaml", 
   if (env.NTFY_URL && !has("ntfy", "url")) c.ntfy.url = env.NTFY_URL;
   if (env.NTFY_TOPIC && !has("ntfy", "topic")) c.ntfy.topic = env.NTFY_TOPIC;
   if (env.TECHNITIUM_URL && !has("technitium", "baseUrl")) c.technitium.baseUrl = env.TECHNITIUM_URL;
+  if (env.CLOUDFLARE_ACCOUNT_ID && !has("cloudflare", "accountId")) c.cloudflare.accountId = env.CLOUDFLARE_ACCOUNT_ID;
   if (env.MILACLONE_URL && !has("milaclone", "url")) c.milaclone.url = env.MILACLONE_URL;
   if (env.MILACLONE_API_URL && !has("milaclone", "apiUrl")) c.milaclone.apiUrl = env.MILACLONE_API_URL;
   if (env.UNRAID_URL && !has("unraid", "baseUrl")) c.unraid.baseUrl = env.UNRAID_URL;

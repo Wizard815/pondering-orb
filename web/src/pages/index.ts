@@ -21,9 +21,10 @@ import { PicksPage } from "./Picks";
 import { AgentsPage } from "./Agents";
 import { JournalPage } from "./Journal";
 import { LinksPage } from "./Links";
+import { TunnelPage } from "./Tunnel";
 
 /** Tabs, in order. */
-export const PAGES: PageDef[] = [MainPage, LinksPage, DailyPage, JournalPage, ProjectsPage, AgentsPage, IdeasPage, TodoPage, WikiPage, CalendarPage, PicksPage, UpkeepPage, UptimePage, SystemPage, SettingsPage];
+export const PAGES: PageDef[] = [MainPage, LinksPage, DailyPage, JournalPage, ProjectsPage, AgentsPage, IdeasPage, TodoPage, WikiPage, CalendarPage, PicksPage, UpkeepPage, UptimePage, TunnelPage, SystemPage, SettingsPage];
 
 /** Pages that only make sense with an app behind them. A page whose app
  *  isn't set up stays out of the tabs unless Settings → Pages says "Show". */
@@ -40,6 +41,7 @@ export function usePageSetup(): Record<string, boolean | undefined> {
     wiki: known(!!cfg?.wiki?.mount || (!!cfg?.wiki?.baseUrl && !!cfg?.wiki?.keySet)),
     upkeep: cfg?.upstream?.baseUrl || chores.length ? true : known(false),
     uptime: known(!!cfg?.uptime?.baseUrl),
+    tunnel: known(!!cfg?.cloudflare?.keySet),
     picks: s.market?.on || picks.length || research.length ? true : known(false),
   };
 }
