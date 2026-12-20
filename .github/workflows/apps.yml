@@ -1,5 +1,8 @@
 # Orb's apps (docs/apps.md): the Windows and Linux desktop app and the Android APK.
-#   main: builds them and puts them on the "apps-latest" pre-release (always the newest).
+#   main: builds them and puts them on the "apps-latest" pre-release (always the newest),
+#         and on a numbered release "apps-v0.1.<run>" (what Obtainium and the house app
+#         store follow; the newest 5 are kept). The APK goes there only when the
+#         permanent key (ORB_KEYSTORE_B64) is set, so a phone never gets one it can't update.
 #   a v* tag: the same files on that version's release.
 #   Run it by hand from the Actions tab too.
 name: apps
@@ -40,10 +43,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
-      - name: Version from the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Version (from the tag, else 0.1.<run>)
         shell: bash
-        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.1.$GITHUB_RUN_NUMBER"; fi
+          npm version --no-git-tag-version --allow-same-version "$v"
       - run: npx electron-builder ${{ matrix.target }} --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -61,6 +65,8 @@ jobs:
     defaults:
       run:
         working-directory: android
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -69,10 +75,17 @@ jobs:
           java-version: 17
           cache: gradle
       - name: Signing key (repository secret ORB_KEYSTORE_B64, optional)
+        id: key
         env:
           KS: ${{ secrets.ORB_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/orb.jks"; echo "ORB_KEYSTORE=$RUNNER_TEMP/orb.jks" >> "$GITHUB_ENV"; fi
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/orb.jks"; echo "ORB_KEYSTORE=$RUNNER_TEMP/orb.jks" >> "$GITHUB_ENV"
+            echo "signed=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No ORB_KEYSTORE_B64 secret: the APK is signed with a throwaway key and stays off the numbered release (docs/apps.md, Signing)."
+            echo "signed=no" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build and test
         env:
           ORB_KEYSTORE_PASSWORD: ${{ secrets.ORB_KEYSTORE_PASSWORD }}
@@ -80,7 +93,7 @@ jobs:
           ORB_KEY_PASSWORD: ${{ secrets.ORB_KEY_PASSWORD }}
           ORB_VERSION_CODE: ${{ github.run_number }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export ORB_VERSION_NAME="${GITHUB_REF_NAME#v}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export ORB_VERSION_NAME="${GITHUB_REF_NAME#v}"; else export ORB_VERSION_NAME="0.1.$GITHUB_RUN_NUMBER"; fi
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
           mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/Pondering-Orb-android.apk"
       - uses: actions/upload-artifact@v4
@@ -93,6 +106,8 @@ jobs:
     needs: [desktop, android]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # one release at a time, in order: two quick merges must not race on the tags
+    concurrency: { group: apps-release, cancel-in-progress: false }
     permissions:
       contents: write
     steps:
@@ -115,3 +130,26 @@ jobs:
             gh release create apps-latest out/* --prerelease --target "$GITHUB_SHA" --title "Orb apps (latest from main)" \
               --notes "Windows: the .exe installer. Linux: the .AppImage (chmod +x, run) or the .deb. Android: the .apk (allow installs from your browser or file manager). Built from ${GITHUB_SHA::7}. See docs/apps.md."
           fi
+      - name: Numbered release (main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED: ${{ needs.android.outputs.signed }}
+        run: |
+          V="0.1.$GITHUB_RUN_NUMBER"
+          # short names the app store and Obtainium read: Orb-<platform>[-arch].<ext>
+          mkdir num
+          cp out/*.exe num/Orb-windows-x64.exe
+          cp out/*.AppImage num/Orb-linux-x86_64.AppImage
+          cp out/*.deb num/Orb-linux-amd64.deb
+          if [ "$SIGNED" = yes ]; then cp out/*.apk num/Orb-android.apk; fi
+          notes="Windows: Orb-windows-x64.exe. Linux: the .AppImage (chmod +x, run) or the .deb. Android: Orb-android.apk, when there. Built from ${GITHUB_SHA::7}. See docs/apps.md."
+          # a re-run of the same build keeps its version: replace the files instead of failing
+          if gh release view "apps-v$V" >/dev/null 2>&1; then
+            gh release upload "apps-v$V" num/* --clobber
+          else
+            gh release create "apps-v$V" num/* --target "$GITHUB_SHA" --latest --title "Orb apps $V" --notes "$notes"
+          fi
+          # keep the newest 5 numbered releases
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^apps-v' | sort -t. -k3 -n -r | tail -n +6 |
+            while read -r t; do gh release delete "$t" --yes --cleanup-tag; done
