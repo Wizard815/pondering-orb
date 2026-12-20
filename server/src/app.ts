@@ -43,6 +43,7 @@ import { reviewsApi } from "./reviews.js";
 import { handwritingApi } from "./handwriting.js";
 import { appsApi } from "./apps.js";
 import { serverApps, linkFor, suggestions, unraidSystem, unraidContainers, agentNetworkIps } from "./integrations/unraid.js";
+import { tunnelView, type TunnelView } from "./integrations/cloudflare.js";
 import { npmRoutes, nginxRoutes, technitiumNames, serverAddress, type Route, type DnsName } from "./integrations/proxies.js";
 import { today, localDay, isDay, timeZone } from "./dates.js";
 
@@ -81,6 +82,8 @@ export async function buildApp(o: AppOptions = {}) {
       milaclone: { ...base.milaclone, ...envSafe(c.milaclone) },
       npm: { ...base.npm, ...envSafe(c.npm) },
       technitium: { ...base.technitium, ...envSafe(c.technitium) },
+      // The API address is fixed by orb.yaml; Settings sets the account and the token.
+      cloudflare: { ...base.cloudflare, ...envSafe(c.cloudflare), apiUrl: base.cloudflare.apiUrl },
       ntfy: { ...base.ntfy, ...envSafe(c.ntfy) },
       // The config folder is a mount, fixed by orb.yaml / .env; only the domain can be set in Settings.
       nginx: { ...base.nginx, domain: String(c.nginx?.domain ?? base.nginx.domain).trim(), confDir: base.nginx.confDir },
@@ -424,6 +427,22 @@ export async function buildApp(o: AppOptions = {}) {
     return suggestions((await linkApps()).apps, ctx.server, (conn, field) => String(c[conn]?.[field] || ""));
   });
 
+  // ---- the Cloudflare tunnel and Access (read only) ----
+  let cfCache: { at: number; key: string; v: TunnelView } | null = null;
+  const cloudflare = async (fresh = false) => {
+    const c = cfg(), token = secret(c.cloudflare.tokenEnv), key = JSON.stringify([c.cloudflare, token]);
+    if (!fresh && cfCache && cfCache.key === key && Date.now() - cfCache.at < 2 * 60000) return cfCache.v;
+    if (!token) throw new HttpError(400, `Set ${c.cloudflare.tokenEnv || "the Cloudflare token variable"} in .env, or paste a read-only token in Settings → Connections → Cloudflare.`);
+    const npm = c.npm.baseUrl ? await npmRoutes(c.npm.baseUrl, secret(c.npm.emailEnv), secret(c.npm.passwordEnv)).catch(() => [] as Route[]) : [];
+    const v = await tunnelView({ token, accountId: c.cloudflare.accountId, base: c.cloudflare.apiUrl, npm }).catch((e: any) => { throw e instanceof HttpError ? e : new HttpError(502, e.message); });
+    cfCache = { at: Date.now(), key, v }; return v;
+  };
+  // The tunnel's routes and who may sign in to each are the house's front door: you only, never a device key.
+  app.get("/api/tunnel", { preHandler: guard }, async (req: any) => {
+    if (who(req) !== "you") throw new HttpError(403, "Only you can see the tunnel and its Access rules.");
+    return cloudflare(req.query?.fresh === "1");
+  });
+
   app.get("/api/uptime", { preHandler: guard }, async () => uptime(cfg().uptime.baseUrl, cfg().uptime.statusPage, cfg().uptime.ignore));
 
   /** The apps Orb is connected to, on the addresses Orb uses (server to server), with a health address where the app has one. */
@@ -551,6 +570,7 @@ export async function buildApp(o: AppOptions = {}) {
       npm: { baseUrl: c.npm.baseUrl, emailEnv: c.npm.emailEnv, passwordEnv: c.npm.passwordEnv, keySet: !!(secret(c.npm.emailEnv) && secret(c.npm.passwordEnv)) },
       nginx: { confDir: c.nginx.confDir, domain: c.nginx.domain },
       technitium: { baseUrl: c.technitium.baseUrl, tokenEnv: c.technitium.tokenEnv, keySet: !!secret(c.technitium.tokenEnv) },
+      cloudflare: { accountId: c.cloudflare.accountId, tokenEnv: c.cloudflare.tokenEnv, keySet: !!secret(c.cloudflare.tokenEnv) },
       ntfy: { url: c.ntfy.url, topic: c.ntfy.topic, tokenEnv: c.ntfy.tokenEnv, events: c.ntfy.events, tokenSet: !!secret(c.ntfy.tokenEnv), lastError: notifier.lastError } };
   });
   app.post("/api/connections/test/:id", { preHandler: guard }, async (req: any) => {
@@ -563,6 +583,8 @@ export async function buildApp(o: AppOptions = {}) {
         return { ok: true, detail: `Signed in to Nginx Proxy Manager: ${r.length} proxy host${r.length === 1 ? "" : "s"}.` }; }
       if (id === "nginx") { if (!c.nginx.confDir) return { ok: false, detail: "Mount the nginx config folder read only and set NGINX_CONF_DIR." }; const r = await nginxRoutes(c.nginx.confDir, c.nginx.domain);
         return { ok: r.length > 0, detail: r.length ? `Read ${r.length} proxied site${r.length === 1 ? "" : "s"} from ${c.nginx.confDir}.` : `No proxied sites found in ${c.nginx.confDir}.` }; }
+      if (id === "cloudflare") { const v = await cloudflare(true);
+        return { ok: true, detail: `Read Cloudflare${v.account.name ? ` (${v.account.name})` : ""}: ${v.tunnels.length} tunnel${v.tunnels.length === 1 ? "" : "s"}, ${v.routes.length} public hostname${v.routes.length === 1 ? "" : "s"}, ${v.routes.filter(r => r.access).length} behind Access.${v.notes.length ? " " + v.notes.join(" ") : ""}` }; }
       if (id === "technitium") { if (!c.technitium.baseUrl) return { ok: false, detail: "Set its address first." }; const r = await technitiumNames(c.technitium.baseUrl, secret(c.technitium.tokenEnv));
         return { ok: true, detail: `Read Technitium DNS: ${r.length} A record${r.length === 1 ? "" : "s"}.` }; }
       if (id === "unraid") { const s = await unraidSystem(c.unraid.baseUrl, secret(c.unraid.tokenEnv)); const a = await unraidContainers(c.unraid.baseUrl, secret(c.unraid.tokenEnv));

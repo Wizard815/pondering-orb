@@ -60,6 +60,7 @@ Each one is optional; leave its address empty and its panels say so.
 | **Hermes Studio** | Chats linked to projects; work sent to Studio on the Agents tab, with its status reported back | |
 | **Unraid Management Agent** | Read only: every container, its state, port mappings and updates, for the Links page; suggests addresses for Orb's other connections from what's running | [docs/links.md](docs/links.md) |
 | **Uptime Kuma** | Monitors from a public status page | |
+| **Cloudflare tunnel and Access** | Read only: the Tunnel page lists every public hostname, where it goes, the Access app and policies guarding it, sign-ins, and which system of the C.E.N.T.E.R stack it is; links open the Cloudflare dashboard | [docs/tunnel.md](docs/tunnel.md) |
 | **Firefly III** | Read only: this month (net worth, spent, earned, left to spend), bills due and paid, budgets, piggy banks, accounts, transactions and search; bills also show in Today and This week, and in the brief. Bank data reaches Firefly through [plaid-firefly-connector](https://github.com/Wizard815/plaid-firefly-connector) | [docs/companions.md](docs/companions.md) |
 | **Coinpile** | Read only: what you share with the Orb: savings (free vs set aside), goals, alerts (a bank to sign in again, CDs maturing), the spending forecast, Robinhood value; joint accounts count your share only in savings and net worth; never a linked person's numbers | [docs/companions.md](docs/companions.md) |
 | **Omi** (omi-local) | Read only: daily recaps, conversations, memory search; its action items come through CalDAV, once | [docs/companions.md](docs/companions.md) |
@@ -217,6 +218,8 @@ npm run build   # server/dist and web/dist
 - [docs/allglance.md](docs/allglance.md): the ALLGlance stack, priorities,
   the family calendar
 - [docs/companions.md](docs/companions.md): Firefly III, Coinpile and Omi
+- [docs/tunnel.md](docs/tunnel.md): the Tunnel page (Cloudflare tunnel and
+  Access, read only)
 - [docs/links.md](docs/links.md): the Links page and the Unraid Management
   Agent
 - [docs/journal.md](docs/journal.md): the Journal, its day log and notes

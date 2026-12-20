@@ -60,6 +60,10 @@ technitium:          # Technitium DNS, read only: an app's A record pointing at 
   base_url: ""       # e.g. http://192.168.20.5:5380
   token_env: TECHNITIUM_TOKEN
 
+cloudflare:          # the Tunnel page, read only: tunnel routes, Access apps and policies, sign-ins
+  account_id: ""     # "" = CLOUDFLARE_ACCOUNT_ID, else the only account the token sees
+  token_env: CLOUDFLARE_API_TOKEN   # a read-only token (docs/tunnel.md)
+
 ntfy:                # push notifications: a service down or back up, a stuck write, the morning brief; "" = NTFY_URL
   url: ""            # e.g. http://192.168.20.5:8091
   topic: ""          # one protected topic, yours alone; "" = NTFY_TOPIC
