@@ -11,6 +11,10 @@ panel works the same, and they reach it at any address: your Cloudflare tunnel
 From the repository's **Releases** page:
 
 - **apps-latest**: built from `main` every time the apps change.
+- **apps-v0.1.N**: the same build as a numbered release with short names
+  (`Orb-windows-x64.exe`, `Orb-linux-x86_64.AppImage`, `Orb-linux-amd64.deb`,
+  `Orb-android.apk` when the signing key is set). Obtainium and the house app
+  store follow these; the newest 5 are kept.
 - **v1.2.3**: a tagged version.
 
 | You have | Download | Install |
