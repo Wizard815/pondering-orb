@@ -13,7 +13,7 @@ Orb: the personal dashboard, with desktop and Android apps.
 - The Tunnel page needs a new read-only Cloudflare token (Wizard).
 
 ## Next steps
-- Orb can't send work to Hermes Studio since Studio's accounts change (PR 35). The fix is in hermes-studio.
+- Orb can't send work to Hermes Studio since Studio's accounts change (PR 35). The fix, hermes-studio PR 36, is merged and waits for a Studio rebuild.
 - Replace Orb's own API tokens (Wizard); they were shown in a private log. The apps that use them need the new ones.
 - Set the token, then check the Tunnel page live.
 
