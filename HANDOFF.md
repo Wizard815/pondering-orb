@@ -13,7 +13,7 @@ Orb: the personal dashboard, with desktop and Android apps.
 - The Tunnel page needs a new read-only Cloudflare token (Wizard).
 
 ## Next steps
-- Orb signs in to Hermes Studio but gets a 403 until Wizard puts its account in a permission group there. Then send one small task to test it.
+- Orb can send work to Hermes Studio again. Its account there still needs a model.
 - Set the token, then check the Tunnel page live.
 
 ## Build and check
