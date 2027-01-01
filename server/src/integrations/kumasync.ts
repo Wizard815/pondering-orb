@@ -66,7 +66,12 @@ export function plan(sites: Site[], monitors: { id: number; name?: string; url?:
 function connect(base: string): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const s = io(trimSlash(base), { transports: ["websocket"], reconnection: false, timeout: 10000 });
-    s.once("connect", () => resolve(s));
+    // Uptime Kuma 2 listens for "login" only after it has sent "info"; a login sent on connect is lost.
+    // The wait is a fallback for a server that sends no "info".
+    s.once("connect", () => {
+      const t = setTimeout(() => resolve(s), 3000);
+      s.once("info", () => { clearTimeout(t); resolve(s); });
+    });
     s.once("connect_error", e => { s.close(); reject(new Error(`Couldn't reach Uptime Kuma (${e.message}).`)); });
   });
 }
@@ -82,18 +87,22 @@ export async function syncKuma(o: { base: string; user: string; password: string
   try {
     // Kuma sends the monitor list right after a successful login.
     const list = new Promise<Record<string, any>>((resolve, reject) => { const t = setTimeout(() => reject(new Error("Uptime Kuma sent no monitor list.")), 20000); s.once("monitorList", (m: any) => { clearTimeout(t); resolve(m || {}); }); });
+    list.catch(() => {}); // if login fails first, nobody awaits this; unhandled, it would take Orb down
     const login = await ask(s, "login", { username: o.user, password: o.password, token: "" });
     if (!login?.ok) throw new Error(login?.msg === "authIncorrectCreds" || /incorrect/i.test(login?.msg || "") ? "Uptime Kuma refused the login in UPTIME_KUMA_USER / UPTIME_KUMA_PASSWORD." : `Uptime Kuma login failed: ${login?.msg || "no answer"}.`);
     const monitors = Object.values(await list).map((m: any) => ({ ...m, id: Number(m.id) }));
     const p = plan(o.sites, monitors), added: { id: number; name: string; group: string }[] = [];
     for (const site of p.add) {
       const group = site.group || WEBSITES;
-      const r = await ask(s, "add", {
+      const monitor = {
         type: "http", name: site.name, url: site.url, method: "GET", description: `${ORB_MARK} Group: ${group}.`,
         interval: o.interval || 60, retryInterval: o.interval || 60, resendInterval: 0, maxretries: 2, timeout: 48,
         accepted_statuscodes: site.accept || SITE_OK, maxredirects: 10, ignoreTls: false, upsideDown: false, expiryNotification: false,
         notificationIDList: {}, kafkaProducerBrokers: [], kafkaProducerSaslOptions: { mechanism: "None" }, httpBodyEncoding: "json", active: true,
-      });
+      };
+      let r = await ask(s, "add", monitor);
+      // Version 2 requires "conditions"; version 1 has no such column and refuses it.
+      if (!r?.ok && /monitor\.conditions/.test(r?.msg || "")) r = await ask(s, "add", { ...monitor, conditions: [] });
       if (!r?.ok) throw new Error(`Uptime Kuma wouldn't add ${site.name}: ${r?.msg || "no answer"}.`);
       added.push({ id: Number(r.monitorID), name: site.name, group });
     }

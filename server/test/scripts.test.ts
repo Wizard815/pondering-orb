@@ -97,9 +97,10 @@ test("TestScripts_KumaSyncPutsEachGroupInItsSection", async () => {
     res.writeHead(404); res.end();
   });
   const io = new Server(http);
-  io.on("connection", s => {
+  io.on("connection", async s => {
+    await new Promise(r => setTimeout(r, 50)); s.emit("info", {}); // like Uptime Kuma 2: nothing is listened for before "info"
     s.on("login", (b: any, cb: any) => { cb({ ok: b.username === "admin" && b.password === "pw" }); if (b.username === "admin") s.emit("monitorList", monitors); });
-    s.on("add", (m: any, cb: any) => { const id = next++; monitors[id] = { ...m, id }; cb({ ok: true, monitorID: id }); });
+    s.on("add", (m: any, cb: any) => { if (!m.conditions) return cb({ ok: false, msg: "SQLITE_CONSTRAINT: NOT NULL constraint failed: monitor.conditions" }); const id = next++; monitors[id] = { ...m, id }; cb({ ok: true, monitorID: id }); });
     s.on("pauseMonitor", (_id: any, cb: any) => cb({ ok: true }));
     s.on("resumeMonitor", (_id: any, cb: any) => cb({ ok: true }));
     s.on("getStatusPage", (_slug: any, cb: any) => cb({ ok: true, config: { title: "Orb", icon: "/icon.svg" } }));
